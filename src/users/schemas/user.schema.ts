@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Query } from 'mongoose';
 import { hashPassword } from '../security/security.service';
 import { UserRole } from '../user-role';
 
@@ -18,6 +18,39 @@ export class User {
 
   @Prop({ type: String, enum: ['user', 'admin'], default: 'user' })
   role!: UserRole;
+
+  @Prop({ default: false })
+  emailVerified!: boolean;
+
+  @Prop({ select: false })
+  emailVerificationOtpHash?: string;
+
+  @Prop({ select: false })
+  emailVerificationOtpExpiresAt?: Date;
+
+  @Prop({ select: false })
+  passwordResetOtpHash?: string;
+
+  @Prop({ select: false })
+  passwordResetOtpExpiresAt?: Date;
+
+  @Prop({ default: false })
+  isFrozen!: boolean;
+
+  @Prop()
+  frozenAt?: Date;
+
+  @Prop({ default: false })
+  isDeleted!: boolean;
+
+  @Prop()
+  deletedAt?: Date;
+
+  @Prop()
+  credentialsChangedAt?: Date;
+
+  @Prop()
+  avatarUrl?: string;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
@@ -25,5 +58,11 @@ export const UserSchema = SchemaFactory.createForClass(User);
 UserSchema.pre('save', async function () {
   if (this.isModified('password')) {
     this.password = await hashPassword(this.password);
+  }
+});
+
+UserSchema.pre(/^find/, function (this: Query<UserDocument, UserDocument>) {
+  if (!this.getOptions().includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
   }
 });

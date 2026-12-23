@@ -1,11 +1,59 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { existsSync, mkdirSync } from 'fs';
+import { extname, join } from 'path';
 import { z } from 'zod';
+import { AuthGuard } from '../auth/auth.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { User } from '../auth/decorators/user.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { JwtPayload } from '../auth/auth.service';
+import { UpdatePasswordDto } from '../auth/dto/update-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
+import { FreezeUserDto } from './dto/freeze-user.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 import { UserRole } from './user-role';
 import { UserService, UserResponse } from './user.service';
 import { ZodValidationPipe } from './validation/zod-validation.pipe';
 
 const userRoleSchema = z.enum(['user', 'admin']).optional();
+const objectIdSchema = z
+  .string()
+  .regex(/^[0-9a-fA-F]{24}$/, 'Invalid user id');
+
+const avatarStorage = diskStorage({
+  destination: (_request, _file, callback) => {
+    const destination = join(
+      process.cwd(),
+      process.env.AVATAR_UPLOAD_PATH ?? 'uploads/avatars',
+    );
+    if (!existsSync(destination)) {
+      mkdirSync(destination, { recursive: true });
+    }
+    callback(null, destination);
+  },
+  filename: (_request, file, callback) => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    callback(null, `${suffix}${extname(file.originalname).toLowerCase()}`);
+  },
+});
 
 @Controller('users')
 export class UserController {
@@ -13,13 +61,117 @@ export class UserController {
 
   @Post()
   create(@Body() user: CreateUserDto): Promise<UserResponse> {
-    return this.userService.create(user);
+    return this.userService.create({ ...user, role: 'user' });
   }
 
   @Get()
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('admin')
   findAll(
     @Query('role', new ZodValidationPipe(userRoleSchema)) role?: UserRole,
   ): Promise<UserResponse[]> {
     return this.userService.findAll(role);
+  }
+
+  @Get('me')
+  @UseGuards(AuthGuard)
+  getProfile(@User() user: JwtPayload): Promise<UserResponse> {
+    return this.userService.findById(user.sub);
+  }
+
+  @Get(':id')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('admin')
+  findById(
+    @Param('id', new ZodValidationPipe(objectIdSchema)) id: string,
+  ): Promise<UserResponse> {
+    return this.userService.findById(id);
+  }
+
+  @Patch('me')
+  @UseGuards(AuthGuard)
+  updateProfile(
+    @User() user: JwtPayload,
+    @Body() updates: UpdateProfileDto,
+  ): Promise<UserResponse> {
+    return this.userService.updateProfile(user.sub, updates);
+  }
+
+  @Patch(':id')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('admin')
+  update(
+    @Param('id', new ZodValidationPipe(objectIdSchema)) id: string,
+    @Body() updates: UpdateUserDto,
+  ): Promise<UserResponse> {
+    return this.userService.update(id, updates);
+  }
+
+  @Delete('me')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(AuthGuard)
+  softDeleteMe(@User() user: JwtPayload): Promise<void> {
+    return this.userService.softDelete(user.sub);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('admin')
+  remove(
+    @Param('id', new ZodValidationPipe(objectIdSchema)) id: string,
+  ): Promise<void> {
+    return this.userService.remove(id);
+  }
+
+  @Patch('me/password')
+  @UseGuards(AuthGuard)
+  changePassword(
+    @User() user: JwtPayload,
+    @Body() password: UpdatePasswordDto,
+  ): Promise<UserResponse> {
+    return this.userService.changePassword(
+      user.sub,
+      password.currentPassword,
+      password.newPassword,
+    );
+  }
+
+  @Post('me/avatar')
+  @UseGuards(AuthGuard)
+  @UseInterceptors(
+    FileInterceptor('avatar', {
+      storage: avatarStorage,
+      limits: { fileSize: 5 * 1024 * 1024 },
+      fileFilter: (_request, file, callback) =>
+        callback(
+          null,
+          ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype),
+        ),
+    }),
+  )
+  updateAvatar(
+    @User() user: JwtPayload,
+    @UploadedFile() file?: Express.Multer.File,
+  ): Promise<UserResponse> {
+    if (!file) {
+      throw new BadRequestException(
+        'Avatar is required and must be a JPEG, PNG, or WebP image',
+      );
+    }
+    return this.userService.updateAvatar(
+      user.sub,
+      `/uploads/avatars/${file.filename}`,
+    );
+  }
+
+  @Patch(':id/freeze')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('admin')
+  freeze(
+    @Param('id', new ZodValidationPipe(objectIdSchema)) id: string,
+    @Body() body: FreezeUserDto,
+  ): Promise<UserResponse> {
+    return this.userService.freeze(id, body.isFrozen);
   }
 }
