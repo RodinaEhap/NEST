@@ -61,7 +61,7 @@ export class AuthService {
     try {
       await this.sendEmailVerificationOtp(createdUser.id, createdUser.email);
     } catch (error) {
-      await this.userService.remove(createdUser.id);
+      await this.userService.hardDelete(createdUser.id);
       throw error;
     }
     return {
@@ -138,7 +138,7 @@ export class AuthService {
       throw new UnauthorizedException('Authentication token is invalid');
     }
 
-    return payload;
+    return { ...payload, role: authState.role };
   }
 
   async refreshToken(token: string): Promise<AuthResponse> {
@@ -269,9 +269,12 @@ export class AuthService {
       !user?.otpHash ||
       !user.otpExpiresAt ||
       user.isDeleted ||
-      user.otpExpiresAt.getTime() <= Date.now() ||
-      !this.otpService.verify(otp, user.otpHash)
+      user.otpExpiresAt.getTime() <= Date.now()
     ) {
+      throw new BadRequestException('OTP is invalid or expired');
+    }
+    if (!this.otpService.verify(otp, user.otpHash)) {
+      await this.userService.recordFailedOtp(user.id, kind);
       throw new BadRequestException('OTP is invalid or expired');
     }
     return { id: user.id };

@@ -34,6 +34,7 @@ export type UserCredentials = {
 export type UserAuthState = {
   isDeleted: boolean;
   isFrozen: boolean;
+  role: UserRole;
   credentialsChangedAt?: Date;
 };
 
@@ -76,6 +77,7 @@ export class UserService {
     return {
       isDeleted: user.isDeleted,
       isFrozen: user.isFrozen,
+      role: user.role,
       credentialsChangedAt: user.credentialsChangedAt,
     };
   }
@@ -96,6 +98,13 @@ export class UserService {
   }
 
   async remove(id: string): Promise<void> {
+    const deleted = await this.userRepository.softDelete(id);
+    if (!deleted) {
+      throw new NotFoundException('User not found');
+    }
+  }
+
+  async hardDelete(id: string): Promise<void> {
     const deleted = await this.userRepository.delete(id);
     if (!deleted) {
       throw new NotFoundException('User not found');
@@ -127,6 +136,7 @@ export class UserService {
     isDeleted: boolean;
     otpHash?: string;
     otpExpiresAt?: Date;
+    otpAttempts: number;
   } | null> {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.userRepository.findByEmailForOtp(
@@ -149,6 +159,10 @@ export class UserService {
         kind === 'email-verification'
           ? user.emailVerificationOtpExpiresAt
           : user.passwordResetOtpExpiresAt,
+      otpAttempts:
+        kind === 'email-verification'
+          ? user.emailVerificationOtpAttempts
+          : user.passwordResetOtpAttempts,
     };
   }
 
@@ -188,6 +202,13 @@ export class UserService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
+  }
+
+  async recordFailedOtp(
+    id: string,
+    kind: OtpKind,
+  ): Promise<number | null> {
+    return this.userRepository.recordFailedOtp(id, kind);
   }
 
   async resetPassword(id: string, password: string): Promise<UserResponse> {

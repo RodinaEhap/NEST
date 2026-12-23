@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Query, Types } from 'mongoose';
 
 export type PostDocument = HydratedDocument<Post>;
 
@@ -20,6 +20,15 @@ export class Post {
 
   @Prop()
   deletedAt?: Date;
+
+  createdAt!: Date;
+  updatedAt!: Date;
 }
 
 export const PostSchema = SchemaFactory.createForClass(Post);
+
+PostSchema.pre(/^find/, function (this: Query<PostDocument, PostDocument>) {
+  if (!this.getOptions().includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});

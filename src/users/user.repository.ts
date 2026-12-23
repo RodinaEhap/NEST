@@ -28,7 +28,7 @@ export class UserRepository {
     return this.userModel
       .findById(id)
       .setOptions({ includeDeleted: true })
-      .select('isDeleted isFrozen credentialsChangedAt')
+      .select('isDeleted isFrozen credentialsChangedAt role')
       .exec();
   }
 
@@ -46,8 +46,8 @@ export class UserRepository {
   ): Promise<UserDocument | null> {
     const fields =
       kind === 'email-verification'
-        ? '+emailVerificationOtpHash +emailVerificationOtpExpiresAt'
-        : '+passwordResetOtpHash +passwordResetOtpExpiresAt';
+        ? '+emailVerificationOtpHash +emailVerificationOtpExpiresAt +emailVerificationOtpAttempts'
+        : '+passwordResetOtpHash +passwordResetOtpExpiresAt +passwordResetOtpAttempts';
     return this.userModel
       .findOne({ email })
       .setOptions({ includeDeleted: true })
@@ -66,6 +66,9 @@ export class UserRepository {
     }
 
     Object.assign(user, updates);
+    if (updates.password) {
+      user.credentialsChangedAt = new Date();
+    }
     return user.save();
   }
 
@@ -83,6 +86,7 @@ export class UserRepository {
       {
         emailVerificationOtpHash: otpHash,
         emailVerificationOtpExpiresAt: expiresAt,
+        emailVerificationOtpAttempts: 0,
       },
       { new: true },
     ).exec();
@@ -96,6 +100,7 @@ export class UserRepository {
         $unset: {
           emailVerificationOtpHash: 1,
           emailVerificationOtpExpiresAt: 1,
+          emailVerificationOtpAttempts: 1,
         },
       },
       { new: true },
@@ -112,6 +117,7 @@ export class UserRepository {
       {
         passwordResetOtpHash: otpHash,
         passwordResetOtpExpiresAt: expiresAt,
+        passwordResetOtpAttempts: 0,
       },
       { new: true },
     ).exec();
@@ -131,8 +137,53 @@ export class UserRepository {
     user.set({
       passwordResetOtpHash: undefined,
       passwordResetOtpExpiresAt: undefined,
+      passwordResetOtpAttempts: undefined,
     });
     return user.save();
+  }
+
+  async recordFailedOtp(
+    id: string,
+    kind: OtpKind,
+  ): Promise<number | null> {
+    const attemptsField =
+      kind === 'email-verification'
+        ? 'emailVerificationOtpAttempts'
+        : 'passwordResetOtpAttempts';
+    const user = await this.userModel
+      .findByIdAndUpdate(
+        id,
+        { $inc: { [attemptsField]: 1 } },
+        { new: true },
+      )
+      .select(`+${attemptsField}`)
+      .exec();
+    if (!user) {
+      return null;
+    }
+
+    const attempts =
+      kind === 'email-verification'
+        ? user.emailVerificationOtpAttempts
+        : user.passwordResetOtpAttempts;
+    if (attempts >= 5) {
+      const unset =
+        kind === 'email-verification'
+          ? {
+              emailVerificationOtpHash: 1,
+              emailVerificationOtpExpiresAt: 1,
+              emailVerificationOtpAttempts: 1,
+            }
+          : {
+              passwordResetOtpHash: 1,
+              passwordResetOtpExpiresAt: 1,
+              passwordResetOtpAttempts: 1,
+            };
+      await this.userModel
+        .findByIdAndUpdate(id, { $unset: unset })
+        .exec();
+    }
+    return attempts;
   }
 
   async updatePassword(

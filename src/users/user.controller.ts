@@ -17,7 +17,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { existsSync, mkdirSync } from 'fs';
-import { extname, join } from 'path';
+import { readFile, unlink } from 'fs/promises';
+import { join } from 'path';
 import { z } from 'zod';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -25,7 +26,6 @@ import { User } from '../auth/decorators/user.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { JwtPayload } from '../auth/auth.service';
 import { UpdatePasswordDto } from '../auth/dto/update-password.dto';
-import { CreateUserDto } from './dto/create-user.dto';
 import { FreezeUserDto } from './dto/freeze-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -37,6 +37,12 @@ const userRoleSchema = z.enum(['user', 'admin']).optional();
 const objectIdSchema = z
   .string()
   .regex(/^[0-9a-fA-F]{24}$/, 'Invalid user id');
+
+const avatarExtensions: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
 
 const avatarStorage = diskStorage({
   destination: (_request, _file, callback) => {
@@ -51,18 +57,13 @@ const avatarStorage = diskStorage({
   },
   filename: (_request, file, callback) => {
     const suffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    callback(null, `${suffix}${extname(file.originalname).toLowerCase()}`);
+    callback(null, `${suffix}${avatarExtensions[file.mimetype] ?? '.bin'}`);
   },
 });
 
 @Controller('users')
 export class UserController {
   constructor(private readonly userService: UserService) {}
-
-  @Post()
-  create(@Body() user: CreateUserDto): Promise<UserResponse> {
-    return this.userService.create({ ...user, role: 'user' });
-  }
 
   @Get()
   @UseGuards(AuthGuard, RolesGuard)
@@ -150,7 +151,7 @@ export class UserController {
         ),
     }),
   )
-  updateAvatar(
+  async updateAvatar(
     @User() user: JwtPayload,
     @UploadedFile() file?: Express.Multer.File,
   ): Promise<UserResponse> {
@@ -159,10 +160,16 @@ export class UserController {
         'Avatar is required and must be a JPEG, PNG, or WebP image',
       );
     }
-    return this.userService.updateAvatar(
-      user.sub,
-      `/uploads/avatars/${file.filename}`,
-    );
+    await this.verifyAvatarFile(file);
+    try {
+      return await this.userService.updateAvatar(
+        user.sub,
+        `/uploads/avatars/${file.filename}`,
+      );
+    } catch (error) {
+      await unlink(file.path);
+      throw error;
+    }
   }
 
   @Patch(':id/freeze')
@@ -173,5 +180,28 @@ export class UserController {
     @Body() body: FreezeUserDto,
   ): Promise<UserResponse> {
     return this.userService.freeze(id, body.isFrozen);
+  }
+
+  private async verifyAvatarFile(file: Express.Multer.File): Promise<void> {
+    const content = await readFile(file.path);
+
+    const valid =
+      (file.mimetype === 'image/jpeg' &&
+        content.length >= 3 &&
+        content[0] === 0xff &&
+        content[1] === 0xd8 &&
+        content[2] === 0xff) ||
+      (file.mimetype === 'image/png' &&
+        content.length >= 8 &&
+        content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+      (file.mimetype === 'image/webp' &&
+        content.length >= 12 &&
+        content.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        content.subarray(8, 12).toString('ascii') === 'WEBP');
+
+    if (!valid) {
+      await unlink(file.path);
+      throw new BadRequestException('Avatar content is not a valid image');
+    }
   }
 }

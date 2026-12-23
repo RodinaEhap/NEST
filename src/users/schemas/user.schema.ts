@@ -28,11 +28,17 @@ export class User {
   @Prop({ select: false })
   emailVerificationOtpExpiresAt?: Date;
 
+  @Prop({ select: false, default: 0 })
+  emailVerificationOtpAttempts!: number;
+
   @Prop({ select: false })
   passwordResetOtpHash?: string;
 
   @Prop({ select: false })
   passwordResetOtpExpiresAt?: Date;
+
+  @Prop({ select: false, default: 0 })
+  passwordResetOtpAttempts!: number;
 
   @Prop({ default: false })
   isFrozen!: boolean;

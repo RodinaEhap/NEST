@@ -7,6 +7,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { UserResponse, UserService } from '../users/user.service';
 import { AuthGuard } from './auth.guard';
 import {
@@ -33,11 +34,15 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   register(@Body() user: CreateUserDto): Promise<MessageResponse> {
     return this.authService.register(user);
   }
 
   @Post('confirm-email')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   confirmEmail(
     @Body() credentials: ConfirmEmailDto,
@@ -46,18 +51,24 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   login(@Body() credentials: LoginDto): Promise<AuthResponse> {
     return this.authService.login(credentials);
   }
 
   @Post('refresh')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   refresh(@Body() credentials: RefreshTokenDto): Promise<AuthResponse> {
     return this.authService.refreshToken(credentials.refresh_token);
   }
 
   @Post('forgot-password')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   forgotPassword(
     @Body() credentials: ForgotPasswordDto,
@@ -66,6 +77,8 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   resetPassword(
     @Body() credentials: ResetPasswordDto,
@@ -74,6 +87,8 @@ export class AuthController {
   }
 
   @Post('resend-confirmation')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   resendConfirmation(
     @Body() credentials: ForgotPasswordDto,

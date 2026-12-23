@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "NestJS Social API",
-    "description": "Auth, Users, Comments, Notifications, and GraphQL requests from the current NestJS code.",
+    "description": "Auth, Users, Posts, Comments, Notifications, and GraphQL requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -357,32 +357,6 @@
       "name": "Users",
       "item": [
         {
-          "name": "Create User (public)",
-          "request": {
-            "auth": {
-              "type": "noauth"
-            },
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{baseUrl}}/users"
-          },
-          "response": []
-        },
-        {
           "name": "Get My Profile",
           "request": {
             "method": "GET",
@@ -525,10 +499,62 @@
           "response": []
         },
         {
-          "name": "Delete User (admin)",
+          "name": "Soft Delete User (admin)",
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/users/{{userId}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Posts",
+      "item": [
+        {
+          "name": "Create Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Hello from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/posts"
+          },
+          "response": []
+        },
+        {
+          "name": "List Posts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Post",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts/{{postId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Soft Delete Post",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/posts/{{postId}}"
           },
           "response": []
         }
@@ -773,7 +799,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"query\": \"query Replies($comment_id: ID!) { replies(comment_id: $comment_id) { id post_id sender_id content parent_id createdAt } }\",\n  \"variables\": {\n    \"comment_id\": \"{{commentId}}\"\n  }\n}",
+              "raw": "{\n  \"query\": \"query Replies($comment_id: ID!) { replies(comment_id: $comment_id) { id post_id sender_id content parent_id createdAt replies { id } } }\",\n  \"variables\": {\n    \"comment_id\": \"{{commentId}}\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"

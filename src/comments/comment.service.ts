@@ -21,7 +21,7 @@ export type CommentResponse = {
   content: string;
   parent_id: string | null;
   createdAt?: Date;
-  replies?: CommentResponse[];
+  replies: CommentResponse[];
 };
 
 @Injectable()
@@ -174,6 +174,7 @@ export class CommentService {
       content: comment.content,
       parent_id: comment.parent_id?.toString() ?? null,
       createdAt: comment.createdAt,
+      replies: [],
     };
   }
 }
